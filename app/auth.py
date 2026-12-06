@@ -21,11 +21,17 @@ def hash_password(password: str) -> str:
     ).decode("utf-8")
 
 
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw(
-        plain_password.encode("utf-8"),
-        hashed_password.encode("utf-8")
-    )
+def verify_password(plain_password: str, hashed_password: str | None) -> bool:
+    if not hashed_password:
+        return False
+    try:
+        return bcrypt.checkpw(
+            plain_password.encode("utf-8"),
+            hashed_password.encode("utf-8")
+        )
+    except ValueError:
+        # Malformed hash stored in the DB: treat as a failed login, not a 500.
+        return False
 
 
 def create_access_token(data: dict) -> str:
@@ -43,7 +49,7 @@ def get_user_by_email(db: Session, email: str) -> Staff | None:
 
 def authenticate_user(db: Session, email: str, password: str) -> Staff | None:
     user = get_user_by_email(db, email)
-    if not user:
+    if not user or not user.is_active:
         return None
     if not verify_password(password, user.hashed_password):
         return None
@@ -72,6 +78,18 @@ def get_current_user(
         raise credentials_exception
 
     user = get_user_by_email(db, email)
-    if user is None:
+    if user is None or not user.is_active:
         raise credentials_exception
     return user
+
+
+ADMIN_ROLE = "admin"
+
+
+def require_admin(current_user: Staff = Depends(get_current_user)) -> Staff:
+    if current_user.role != ADMIN_ROLE:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin role required",
+        )
+    return current_user

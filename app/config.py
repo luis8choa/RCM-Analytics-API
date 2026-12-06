@@ -23,6 +23,10 @@ class Settings(BaseSettings):
 
     allowed_origins: str = "http://localhost:3000,http://localhost:8080"
 
+    # Only read by seed.py, to bootstrap the first admin.
+    seed_admin_email: str | None = None
+    seed_admin_password: str | None = None
+
     @property
     def database_url(self) -> str:
         return (

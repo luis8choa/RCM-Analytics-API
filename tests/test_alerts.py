@@ -136,3 +136,48 @@ def test_evaluate_alerts_triggers(client_with_token, seed_alert_claims):
     assert data[0]["metric"] == "denial_rate"
     assert data[0]["webhook_sent"] == True
     assert data[0]["current_value"] > 10.0
+
+# ── configure: validation ─────────────────────────────
+VALID_ALERT = {
+    "metric": "denial_rate",
+    "threshold": 25.0,
+    "operator": "gt",
+    "webhook_url": "https://webhook.site/test",
+}
+
+
+@pytest.mark.parametrize(
+    "webhook_url",
+    [
+        "http://webhook.site/test",
+        "https://127.0.0.1/hook",
+        "https://localhost/hook",
+        "https://169.254.169.254/latest/meta-data/",
+        "https://10.0.0.5/hook",
+        "https://[::1]/hook",
+        "https://user:pass@webhook.site/test",
+    ],
+)
+def test_configure_alert_rejects_unsafe_webhook_url(client_with_token, webhook_url):
+    response = client_with_token.post(
+        "/alerts/configure", json={**VALID_ALERT, "webhook_url": webhook_url}
+    )
+    assert response.status_code == 422
+    assert client_with_token.get("/alerts").json() == []
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"metric": "revenue"},
+        {"operator": "=="},
+        {"operator": ""},
+        {"threshold": -1},
+        {"threshold": "NaN"},
+    ],
+)
+def test_configure_alert_rejects_invalid_fields(client_with_token, override):
+    response = client_with_token.post(
+        "/alerts/configure", json={**VALID_ALERT, **override}
+    )
+    assert response.status_code == 422

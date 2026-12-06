@@ -2,7 +2,12 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
-from app.auth import authenticate_user, create_access_token, hash_password
+from app.auth import (
+    authenticate_user,
+    create_access_token,
+    hash_password,
+    require_admin,
+)
 from app.database import get_db
 from app.models import Staff
 from app.schemas import StaffCreate, StaffResponse, Token
@@ -30,6 +35,7 @@ def login(
 def register(
     staff_in: StaffCreate,
     db: Session = Depends(get_db),
+    _admin: Staff = Depends(require_admin),
 ):
     existing = db.query(Staff).filter(Staff.email == staff_in.email).first()
     if existing:

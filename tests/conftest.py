@@ -47,22 +47,38 @@ def db_session():
 
 
 @pytest.fixture()
-def client_with_token(db_session):
-    user = Staff(
-        name="Test User",
-        email="test@rcm.com",
-        role="biller",
-        department="cardiology",
-        hashed_password=hash_password("testpass123"),
-    )
-    db_session.add(user)
-    db_session.commit()
+def make_client(db_session):
+    """Factory: create a staff user with the given role and return a logged-in client."""
 
-    client = TestClient(app)
-    response = client.post(
-        "/auth/token",
-        data={"username": "test@rcm.com", "password": "testpass123"},
-    )
-    token = response.json()["access_token"]
-    client.headers.update({"Authorization": f"Bearer {token}"})
-    return client
+    def _make(role="biller", email=None, password="testpass123"):
+        email = email or f"{role}@rcm.com"
+        db_session.add(
+            Staff(
+                name=f"Test {role}",
+                email=email,
+                role=role,
+                department="cardiology",
+                hashed_password=hash_password(password),
+            )
+        )
+        db_session.commit()
+
+        client = TestClient(app)
+        response = client.post(
+            "/auth/token", data={"username": email, "password": password}
+        )
+        token = response.json()["access_token"]
+        client.headers.update({"Authorization": f"Bearer {token}"})
+        return client
+
+    return _make
+
+
+@pytest.fixture()
+def client_with_token(make_client):
+    return make_client("biller", "test@rcm.com")
+
+
+@pytest.fixture()
+def admin_client(make_client):
+    return make_client("admin", "admin@rcm.com")

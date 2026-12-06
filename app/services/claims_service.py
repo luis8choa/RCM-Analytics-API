@@ -1,9 +1,18 @@
-from datetime import datetime
+from datetime import date, datetime
 
 from sqlalchemy import case, func
 from sqlalchemy.orm import Session
 
 from app.models import Claim
+
+
+def _to_date(value: date | datetime | str) -> date:
+    """date_trunc gives a datetime on PostgreSQL, strftime a string on SQLite."""
+    if isinstance(value, datetime):
+        return value.date()
+    if isinstance(value, str):
+        return date.fromisoformat(value)
+    return value
 
 
 def get_claims(
@@ -73,10 +82,18 @@ def get_claims_trends(
 ) -> list[dict]:
     dialect = db.bind.dialect.name
 
+    # Both branches return the Monday that starts the ISO week, bucketed in UTC.
+    # On PostgreSQL date_trunc('week', timestamptz) would otherwise use the
+    # session time zone, so weekly counts would change with server settings.
     if dialect == "postgresql":
-        week_expr = func.date_trunc("week", Claim.submitted_at)
+        week_expr = func.date_trunc(
+            "week", func.timezone("UTC", Claim.submitted_at)
+        )
     else:
-        week_expr = func.strftime("%Y-%W", Claim.submitted_at)
+        # 'weekday 0' moves to the next Sunday (or stays on it); -6 days = Monday.
+        week_expr = func.strftime(
+            "%Y-%m-%d", Claim.submitted_at, "weekday 0", "-6 days"
+        )
 
     results = db.query(
         week_expr.label("week"),
@@ -92,7 +109,7 @@ def get_claims_trends(
 
     return [
         {
-            "week": row.week,
+            "week": _to_date(row.week),
             "total_claims": row.total_claims,
             "denial_rate": round(
                 (row.denied or 0) / row.total_claims * 100, 2

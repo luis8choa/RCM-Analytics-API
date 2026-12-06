@@ -3,6 +3,8 @@ from datetime import datetime, timedelta, timezone
 
 from faker import Faker
 
+from app.auth import hash_password
+from app.config import settings
 from app.database import SessionLocal
 from app.models import AlertConfig, Claim, Staff, StaffActivity
 
@@ -33,6 +35,38 @@ DENIAL_REASONS = [
 ]
 
 ACTIONS = ["submitted", "reviewed", "corrected", "appealed", "closed"]
+
+
+def create_admin(db) -> Staff | None:
+    """Bootstrap the first admin: /auth/register needs an admin to exist.
+
+    Reads SEED_ADMIN_EMAIL and SEED_ADMIN_PASSWORD (from .env or the environment)
+    so no credentials live in the repo. Skips if either is missing.
+    """
+    email = settings.seed_admin_email
+    password = settings.seed_admin_password
+    if not email or not password:
+        print("  SEED_ADMIN_EMAIL / SEED_ADMIN_PASSWORD not set; skipping admin")
+        return None
+    if len(password.encode("utf-8")) < 8:
+        raise SystemExit("SEED_ADMIN_PASSWORD must be at least 8 characters")
+
+    existing = db.query(Staff).filter(Staff.email == email).first()
+    if existing:
+        print(f"  Admin {email} already exists; leaving it unchanged")
+        return existing
+
+    admin = Staff(
+        name="Admin",
+        email=email,
+        role="admin",
+        department="operations",
+        hashed_password=hash_password(password),
+    )
+    db.add(admin)
+    db.commit()
+    db.refresh(admin)
+    return admin
 
 
 def create_staff(db, n: int = 15) -> list[Staff]:
@@ -136,6 +170,9 @@ def create_alert_configs(db) -> None:
 def main():
     db = SessionLocal()
     try:
+        print("Seeding admin...")
+        create_admin(db)
+
         print("Seeding staff...")
         staff_list = create_staff(db, n=15)
         print(f"  {len(staff_list)} staff members created")

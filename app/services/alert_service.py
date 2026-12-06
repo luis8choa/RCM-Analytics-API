@@ -4,6 +4,7 @@ import httpx
 from sqlalchemy.orm import Session
 
 from app.models import AlertConfig
+from app.security import UnsafeWebhookURL, assert_public_destination
 from app.services.ar_service import get_ar_days
 from app.services.claims_service import get_denial_rate
 
@@ -71,7 +72,14 @@ def _get_current_metric(db: Session, metric: str) -> float | None:
 
 async def send_webhook(webhook_url: str, payload: dict) -> bool:
     try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
+        # Re-check at send time: the hostname may resolve to an internal IP now.
+        await assert_public_destination(webhook_url)
+    except UnsafeWebhookURL:
+        return False
+
+    try:
+        # follow_redirects=False: a public URL must not bounce us to an internal one.
+        async with httpx.AsyncClient(timeout=10.0, follow_redirects=False) as client:
             response = await client.post(webhook_url, json=payload)
             return response.status_code < 400
     except httpx.RequestError:

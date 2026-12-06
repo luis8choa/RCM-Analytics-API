@@ -1,6 +1,17 @@
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+from app.security import validate_webhook_url
+
+Role = Literal["admin", "biller", "coder", "collector"]
+ClaimStatus = Literal["paid", "denied", "pending", "appealed"]
+AlertMetric = Literal["denial_rate", "ar_days"]
+AlertOperator = Literal["gt", "lt", "gte", "lte"]
+
+# bcrypt only uses the first 72 bytes (and bcrypt>=5 raises beyond that).
+MAX_PASSWORD_BYTES = 72
 
 
 # ── Auth ──────────────────────────────────────────────
@@ -22,7 +33,15 @@ class StaffBase(BaseModel):
 
 
 class StaffCreate(StaffBase):
-    password: str
+    role: Role
+    password: str = Field(min_length=8)
+
+    @field_validator("password")
+    @classmethod
+    def password_fits_bcrypt(cls, value: str) -> str:
+        if len(value.encode("utf-8")) > MAX_PASSWORD_BYTES:
+            raise ValueError(f"Password must be at most {MAX_PASSWORD_BYTES} bytes")
+        return value
 
 
 class StaffResponse(StaffBase):
@@ -44,7 +63,14 @@ class ClaimBase(BaseModel):
 
 
 class ClaimCreate(ClaimBase):
-    pass
+    # Stricter than ClaimBase on purpose: responses must still serialize
+    # whatever is already stored, but new input has to be clean.
+    patient_id: str = Field(min_length=1, max_length=50)
+    # 5-digit CPT or HCPCS Level II (letter + 4 digits)
+    cpt_code: str = Field(pattern=r"^(\d{5}|[A-Z]\d{4})$")
+    payer: str = Field(min_length=1, max_length=100)
+    expected_amount: float = Field(gt=0, allow_inf_nan=False)
+    status: ClaimStatus
 
 
 class ClaimResponse(ClaimBase):
@@ -66,7 +92,7 @@ class DenialRateItem(BaseModel):
 
 
 class TrendPoint(BaseModel):
-    week: datetime
+    week: date  # Monday of the ISO week
     total_claims: int
     denial_rate: float
 
@@ -121,7 +147,15 @@ class AlertConfigBase(BaseModel):
 
 
 class AlertConfigCreate(AlertConfigBase):
-    pass
+    metric: AlertMetric
+    threshold: float = Field(ge=0, allow_inf_nan=False)
+    operator: AlertOperator
+    webhook_url: str
+
+    @field_validator("webhook_url")
+    @classmethod
+    def webhook_url_is_safe(cls, value: str) -> str:
+        return validate_webhook_url(value)  # UnsafeWebhookURL is a ValueError -> 422
 
 
 class AlertConfigResponse(AlertConfigBase):
