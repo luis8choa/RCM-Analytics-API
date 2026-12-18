@@ -21,6 +21,9 @@ class Settings(BaseSettings):
     app_env: str = "development"
     app_port: int = 8000
 
+    rate_limit_default: str = "120/minute"
+    rate_limit_login: str = "10/minute"
+
     allowed_origins: str = "http://localhost:3000,http://localhost:8080"
 
     # Only read by seed.py, to bootstrap the first admin.

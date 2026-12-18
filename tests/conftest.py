@@ -8,6 +8,7 @@ from sqlalchemy.orm import sessionmaker
 from app.auth import hash_password
 from app.database import Base, get_db
 from app.main import app
+from app.rate_limit import limiter
 from app.models import Staff
 
 # SQLite by default; CI points this at PostgreSQL. Tables are dropped after
@@ -36,6 +37,12 @@ def override_get_db():
 
 
 app.dependency_overrides[get_db] = override_get_db
+
+
+@pytest.fixture(autouse=True)
+def reset_rate_limiter():
+    limiter.reset()
+    yield
 
 
 @pytest.fixture(autouse=True)
