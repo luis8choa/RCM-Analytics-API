@@ -115,20 +115,26 @@ class ClaimResponse(ClaimBase):
 # ── Analytics ─────────────────────────────────────────
 class DenialRateItem(BaseModel):
     payer: str
-    total: int
-    denied: int
-    rate: float
+    total: int = Field(description="Adjudicated claims: paid + denied + appealed")
+    denied: int = Field(description="Denied + appealed claims")
+    rate: float = Field(description="denied / total * 100; pending excluded")
 
 
 class TrendPoint(BaseModel):
     week: date  # Monday of the ISO week
-    total_claims: int
-    denial_rate: float
+    total_claims: int = Field(description="All claims submitted that week")
+    denial_rate: float | None = Field(
+        description="Same definition as /claims/denial-rate; null if the week "
+        "has no adjudicated claims"
+    )
 
 
 class ARDaysResponse(BaseModel):
     department: str | None
-    average_ar_days: float
+    average_ar_days: float = Field(
+        description="Average days from submission to payment over paid claims "
+        "(days to payment). This is not the accounting Days in A/R ratio."
+    )
     benchmark_days: float = 40.0
     status: str
 

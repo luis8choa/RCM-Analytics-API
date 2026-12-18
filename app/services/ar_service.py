@@ -25,6 +25,13 @@ def _age_in_days_expr(db: Session):
 
 
 def get_ar_days(db: Session, department: str | None = None) -> dict:
+    """Average days to payment: mean(paid_at - submitted_at) over paid claims.
+
+    The field is called ``average_ar_days`` for API compatibility, but this is
+    not the accounting Days in A/R ratio (total A/R / average daily charges).
+    It only looks at claims that were paid, so it understates how slowly the
+    unpaid backlog is moving; use /ar/aging-buckets for that.
+    """
     diff_expr = _days_diff_expr(Claim.paid_at, Claim.submitted_at, db)
 
     query = db.query(

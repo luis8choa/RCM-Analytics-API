@@ -5,6 +5,14 @@ from sqlalchemy.orm import Session
 
 from app.models import Claim
 
+# Denial rate = (denied + appealed) / (paid + denied + appealed).
+# Pending claims have no payer decision yet, so they stay out of the
+# denominator. An appealed claim was denied first, so it counts as denied.
+# Caveat: a claim whose appeal later succeeds is stored as "paid" and is
+# counted as paid; this is a net denial rate, not an initial denial rate.
+DENIED_STATUSES = ("denied", "appealed")
+ADJUDICATED_STATUSES = ("paid", "denied", "appealed")
+
 
 def _to_date(value: date | datetime | str) -> date:
     """date_trunc gives a datetime on PostgreSQL, strftime a string on SQLite."""
@@ -48,13 +56,14 @@ def get_denial_rate(
     from_date: datetime | None = None,
     to_date: datetime | None = None,
 ) -> list[dict]:
+    """Denial rate per payer over adjudicated claims (pending excluded)."""
     query = db.query(
         Claim.payer,
         func.count(Claim.id).label("total"),
         func.sum(
-            case((Claim.status == "denied", 1), else_=0)
+            case((Claim.status.in_(DENIED_STATUSES), 1), else_=0)
         ).label("denied"),
-    )
+    ).filter(Claim.status.in_(ADJUDICATED_STATUSES))
     if payer:
         query = query.filter(Claim.payer == payer)
     if from_date:
@@ -80,6 +89,12 @@ def get_claims_trends(
     db: Session,
     weeks: int = 8,
 ) -> list[dict]:
+    """Weekly volume and denial rate.
+
+    total_claims counts every claim submitted that week. denial_rate uses the
+    same definition as get_denial_rate (pending excluded) and is None for a
+    week with no adjudicated claims, because 0% would claim "no denials".
+    """
     dialect = db.bind.dialect.name
 
     # Both branches return the Monday that starts the ISO week, bucketed in UTC.
@@ -99,7 +114,10 @@ def get_claims_trends(
         week_expr.label("week"),
         func.count(Claim.id).label("total_claims"),
         func.sum(
-            case((Claim.status == "denied", 1), else_=0)
+            case((Claim.status.in_(ADJUDICATED_STATUSES), 1), else_=0)
+        ).label("adjudicated"),
+        func.sum(
+            case((Claim.status.in_(DENIED_STATUSES), 1), else_=0)
         ).label("denied"),
     ).group_by(
         week_expr
@@ -111,8 +129,10 @@ def get_claims_trends(
         {
             "week": _to_date(row.week),
             "total_claims": row.total_claims,
-            "denial_rate": round(
-                (row.denied or 0) / row.total_claims * 100, 2
+            "denial_rate": (
+                round((row.denied or 0) / row.adjudicated * 100, 2)
+                if row.adjudicated
+                else None
             ),
         }
         for row in results
