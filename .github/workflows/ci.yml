@@ -52,6 +52,7 @@ jobs:
           ACCESS_TOKEN_EXPIRE_MINUTES: 30
           APP_ENV: testing
           APP_PORT: 8000
+          TEST_DATABASE_URL: postgresql://rcm_user:rcm_password_dev@localhost:5432/rcm_analytics_test
         run: uv run pytest -v
 
       - name: Upload coverage report

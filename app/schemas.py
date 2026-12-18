@@ -1,7 +1,14 @@
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    EmailStr,
+    Field,
+    field_validator,
+    model_validator,
+)
 
 from app.security import validate_webhook_url
 
@@ -71,12 +78,34 @@ class ClaimCreate(ClaimBase):
     payer: str = Field(min_length=1, max_length=100)
     expected_amount: float = Field(gt=0, allow_inf_nan=False)
     status: ClaimStatus
+    department: str | None = Field(default=None, min_length=1, max_length=100)
+    paid_at: datetime | None = None
+    paid_amount: float | None = Field(default=None, ge=0, allow_inf_nan=False)
+
+    @field_validator("submitted_at", "paid_at")
+    @classmethod
+    def assume_utc(cls, value: datetime | None) -> datetime | None:
+        if value is not None and value.tzinfo is None:
+            return value.replace(tzinfo=timezone.utc)
+        return value
+
+    @model_validator(mode="after")
+    def payment_matches_status(self):
+        if self.status != "paid":
+            if self.paid_at is not None or self.paid_amount is not None:
+                raise ValueError("paid_at and paid_amount require status 'paid'")
+        elif self.paid_at is None:
+            raise ValueError("A paid claim requires paid_at")
+        elif self.paid_at < self.submitted_at:
+            raise ValueError("paid_at cannot be earlier than submitted_at")
+        return self
 
 
 class ClaimResponse(ClaimBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    department: str | None
     paid_amount: float | None
     paid_at: datetime | None
     denial_reason: str | None

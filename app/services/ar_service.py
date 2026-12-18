@@ -38,7 +38,8 @@ def get_ar_days(db: Session, department: str | None = None) -> dict:
         query = query.filter(Claim.department == department)
 
     result = query.scalar()
-    avg_days = round(result, 2) if result else 0.0
+    # PostgreSQL returns Decimal, which the webhook payload cannot serialize.
+    avg_days = round(float(result), 2) if result else 0.0
 
     return {
         "department": department,
