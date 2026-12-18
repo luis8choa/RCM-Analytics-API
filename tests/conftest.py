@@ -1,3 +1,5 @@
+import os
+
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
@@ -8,11 +10,17 @@ from app.database import Base, get_db
 from app.main import app
 from app.models import Staff
 
-SQLALCHEMY_TEST_URL = "sqlite:///./test.db"
+# SQLite by default; CI points this at PostgreSQL. Tables are dropped after
+# every test, so never point it at a database whose data you care about.
+SQLALCHEMY_TEST_URL = os.getenv("TEST_DATABASE_URL", "sqlite:///./test.db")
 
 engine_test = create_engine(
     SQLALCHEMY_TEST_URL,
-    connect_args={"check_same_thread": False},
+    connect_args=(
+        {"check_same_thread": False}
+        if SQLALCHEMY_TEST_URL.startswith("sqlite")
+        else {}
+    ),
 )
 TestingSessionLocal = sessionmaker(
     bind=engine_test, autocommit=False, autoflush=False

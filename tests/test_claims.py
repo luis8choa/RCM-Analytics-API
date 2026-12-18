@@ -155,9 +155,10 @@ def test_create_claim_rejects_invalid_input(client_with_token, override):
 
 @pytest.mark.parametrize("status", ["paid", "denied", "pending", "appealed"])
 def test_create_claim_accepts_every_valid_status(client_with_token, status):
-    response = client_with_token.post(
-        "/claims", json={**VALID_CLAIM, "status": status}
-    )
+    payload = {**VALID_CLAIM, "status": status}
+    if status == "paid":
+        payload["paid_at"] = payload["submitted_at"]
+    response = client_with_token.post("/claims", json=payload)
     assert response.status_code == 201
 
 
