@@ -135,11 +135,18 @@ def create_activity(db, staff_list: list[Staff], claims_list: list[Claim]) -> No
         num_actions = random.randint(1, 3)
         assigned_staff = random.sample(staff_list, min(num_actions, len(staff_list)))
         for member in assigned_staff:
+            # Spread activity over time (after submission, never in the future)
+            # so period-based metrics like daily_average look realistic.
+            acted_at = min(
+                datetime.now(timezone.utc),
+                claim.submitted_at + timedelta(hours=random.randint(1, 72)),
+            )
             activity = StaffActivity(
                 staff_id=member.id,
                 claim_id=claim.id,
                 action=random.choice(ACTIONS),
                 error_flag=random.choices([False, True], weights=[85, 15])[0],
+                timestamp=acted_at,
             )
             db.add(activity)
     db.commit()

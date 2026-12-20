@@ -3,19 +3,17 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
+from slowapi.middleware import SlowAPIMiddleware
 
 from app.config import settings
+from app.rate_limit import limiter
 from app.routers import alerts as alerts_router
 from app.routers import ar as ar_router
 from app.routers import auth as auth_router
 from app.routers import claims as claims_router
 from app.routers import staff as staff_router
-
-
-limiter = Limiter(key_func=get_remote_address)
 
 
 @asynccontextmanager
@@ -39,6 +37,7 @@ app = FastAPI(
 
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
 app.add_middleware(
     CORSMiddleware,
@@ -82,7 +81,6 @@ async def generic_exception_handler(request: Request, exc: Exception):
 
 
 @app.get("/", tags=["health"])
-@limiter.limit("60/minute")
 async def root(request: Request):
     return {
         "api": "RCM Analytics API",
@@ -94,6 +92,7 @@ async def root(request: Request):
 
 
 @app.get("/health", tags=["health"])
+@limiter.exempt  # the platform health check must never be throttled
 async def health_check():
     return {
         "status": "ok",

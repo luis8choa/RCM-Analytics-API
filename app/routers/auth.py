@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
 
@@ -8,15 +8,19 @@ from app.auth import (
     hash_password,
     require_admin,
 )
+from app.config import settings
 from app.database import get_db
 from app.models import Staff
+from app.rate_limit import limiter
 from app.schemas import StaffCreate, StaffResponse, Token
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post("/token", response_model=Token)
+@limiter.limit(settings.rate_limit_login)
 def login(
+    request: Request,
     form_data: OAuth2PasswordRequestForm = Depends(),
     db: Session = Depends(get_db),
 ):

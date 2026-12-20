@@ -212,3 +212,7 @@ __marimo__/
 # Variables de entorno alternativas
 .env.local
 .env.production
+# Local test databases and macOS noise
+*.db
+.DS_Store
+.text
